@@ -8,6 +8,7 @@ from config.ui import StyledFormMixin
 
 from .models import Category, Item, Sale
 from .money import cents_to_input, parse_brl_to_cents
+from .widgets import PhotoSquareWidget
 
 
 class BRLCentsField(forms.Field):
@@ -66,6 +67,7 @@ class ItemForm(StyledFormMixin, forms.ModelForm):
             "cost_cents",
             "reference_cents",
             "acquired_on",
+            "image",
             "notes",
         ]
         widgets = {
@@ -75,6 +77,7 @@ class ItemForm(StyledFormMixin, forms.ModelForm):
             "acquired_on": forms.DateInput(
                 format="%Y-%m-%d", attrs={"type": "date"}
             ),
+            "image": PhotoSquareWidget(attrs={"accept": "image/*"}),
             "notes": forms.Textarea(
                 attrs={
                     "rows": 3,
@@ -86,9 +89,17 @@ class ItemForm(StyledFormMixin, forms.ModelForm):
             "name": "Nome do item",
             "category": "Categoria",
             "condition": "Condição",
+            "image": "Foto do item",
             "acquired_on": "Data de aquisição",
             "notes": "Observações",
         }
+
+    def clean_image(self):
+        imagem = self.cleaned_data.get("image")
+        novo_upload = getattr(imagem, "content_type", None)
+        if novo_upload and imagem.size > 5 * 1024 * 1024:
+            raise ValidationError("A foto deve ter no máximo 5 MB.")
+        return imagem
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -170,3 +181,17 @@ class CategoryForm(StyledFormMixin, forms.ModelForm):
             ),
         }
         labels = {"name": "Nome da categoria", "color": "Cor"}
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_name(self):
+        nome = self.cleaned_data["name"].strip()
+        if self.user is not None:
+            iguais = Category.objects.filter(user=self.user, name__iexact=nome)
+            if self.instance.pk:
+                iguais = iguais.exclude(pk=self.instance.pk)
+            if iguais.exists():
+                raise ValidationError("Você já tem uma categoria com esse nome.")
+        return nome

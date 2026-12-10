@@ -1,0 +1,28 @@
+<div class="photo-field" data-photo-field>
+  <label class="photo-dropzone" data-photo-drop>
+    <span class="photo-preview">
+      <img data-photo-preview
+           src="{% if widget.is_initial %}{{ widget.value.url }}{% endif %}"
+           alt=""
+           class="{% if not widget.is_initial %}hidden{% endif %}">
+      <span data-photo-placeholder class="{% if widget.is_initial %}hidden{% endif %}">
+        <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.2"/></svg>
+        <span class="mt-1 text-[11px] font-medium">Adicionar foto</span>
+      </span>
+    </span>
+    {% include "django/forms/widgets/file.html" %}
+    <span class="photo-hint" data-photo-hint>
+      {% if widget.is_initial %}Trocar foto{% else %}Clique ou arraste{% endif %}
+    </span>
+  </label>
+
+  {% if widget.is_initial %}
+    <label class="mt-2 flex items-center justify-center gap-2 text-xs text-sand-600">
+      <input type="checkbox"
+             name="{{ widget.checkbox_name }}"
+             id="{{ widget.checkbox_id }}"
+             class="h-3.5 w-3.5 rounded border-sand-300 text-clay-600 focus:ring-2 focus:ring-clay-200">
+      {{ widget.clear_checkbox_label }}
+    </label>
+  {% endif %}
+</div>

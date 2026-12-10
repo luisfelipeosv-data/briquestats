@@ -1,21 +1,34 @@
 from __future__ import annotations
 
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
+
+from accounts.models import UserPreference
 
 from . import selectors
 from .forms import CategoryForm, ItemForm, SaleForm
 from .models import Category, Item, Sale
 from .money import cents_to_brl, parse_brl_to_cents
 from .services import ratio_percent
+
+
+def _parse_date(valor: str):
+    try:
+        return date.fromisoformat(valor)
+    except (TypeError, ValueError):
+        return None
+
 
 ORDENS = {
     "recentes": ("-acquired_on", "-id"),
@@ -70,6 +83,12 @@ class ItemListView(ItemQuerysetMixin, ListView):
         self.status = self.request.GET.get("status", "")
         self.categoria = self.request.GET.get("categoria", "")
         self.ordem = self.request.GET.get("ordem", "recentes")
+        self.comprado_de = self.request.GET.get("comprado_de", "").strip()
+        self.comprado_ate = self.request.GET.get("comprado_ate", "").strip()
+
+        self.preferencia = UserPreference.for_user(self.request.user)
+        visao = self.request.GET.get("visao") or self.preferencia.stock_view
+        self.visao = visao if visao in ("lista", "grade") else "lista"
 
         if self.busca:
             qs = qs.filter(
@@ -77,6 +96,13 @@ class ItemListView(ItemQuerysetMixin, ListView):
             )
         if self.categoria.isdigit():
             qs = qs.filter(category_id=int(self.categoria))
+
+        inicio = _parse_date(self.comprado_de)
+        fim = _parse_date(self.comprado_ate)
+        if inicio:
+            qs = qs.filter(acquired_on__gte=inicio)
+        if fim:
+            qs = qs.filter(acquired_on__lte=fim)
 
         self.qs_sem_status = qs
 
@@ -99,9 +125,19 @@ class ItemListView(ItemQuerysetMixin, ListView):
                 "status_atual": self.status,
                 "categoria_atual": self.categoria,
                 "ordem_atual": self.ordem,
+                "comprado_de": self.comprado_de,
+                "comprado_ate": self.comprado_ate,
+                "visao": self.visao,
                 "categorias": Category.objects.filter(user=self.request.user),
                 "contagens": contagens,
                 "base_query": self._base_query(),
+                "filtros_ativos": bool(
+                    self.busca
+                    or self.categoria
+                    or self.status
+                    or self.comprado_de
+                    or self.comprado_ate
+                ),
                 "ordens": [
                     ("recentes", "Mais recentes"),
                     ("parados", "Há mais tempo parados"),
@@ -109,6 +145,7 @@ class ItemListView(ItemQuerysetMixin, ListView):
                     ("custo_maior", "Maior custo"),
                     ("custo_menor", "Menor custo"),
                 ],
+                "itens_parados": self._get_parados_items(),
             }
         )
         return contexto
@@ -117,6 +154,18 @@ class ItemListView(ItemQuerysetMixin, ListView):
         params = self.request.GET.copy()
         params.pop("page", None)
         return params.urlencode()
+
+    def _get_parados_items(self) -> list[Item]:
+        itens_parados = []
+        # Pega o queryset base sem filtros de status/busca para garantir a checagem
+        base_qs = self.qs_sem_status
+
+        for item in base_qs:
+            # Verifica se o item está em estoque e tem dias_held
+            if item.status == Item.Status.IN_STOCK:
+                if item.days_held > 14:
+                    itens_parados.append(item)
+        return itens_parados
 
 
 class ItemCreateView(LoginRequiredMixin, CreateView):
@@ -133,12 +182,14 @@ class ItemCreateView(LoginRequiredMixin, CreateView):
         contexto = super().get_context_data(**kwargs)
         contexto["titulo"] = "Novo item"
         contexto["subtitulo"] = "Registre a compra para acompanhar o lucro na venda."
+        contexto["cores"] = Category.COLOR_CHOICES
         return contexto
 
     def form_valid(self, form):
         form.instance.user = self.request.user
+        response = super().form_valid(form)
         messages.success(self.request, "Item adicionado ao inventário.")
-        return super().form_valid(form)
+        return response
 
 
 class ItemUpdateView(ItemQuerysetMixin, UpdateView):
@@ -157,11 +208,13 @@ class ItemUpdateView(ItemQuerysetMixin, UpdateView):
         contexto["subtitulo"] = (
             "Ajuste os dados da compra. A venda é registrada à parte."
         )
+        contexto["cores"] = Category.COLOR_CHOICES
         return contexto
 
     def form_valid(self, form):
+        response = super().form_valid(form)
         messages.success(self.request, "Item atualizado.")
-        return super().form_valid(form)
+        return response
 
 
 class ItemDetailView(ItemQuerysetMixin, DetailView):
@@ -198,12 +251,17 @@ def item_unarchive(request, pk: int):
 @require_POST
 def item_delete(request, pk: int):
     item = get_object_or_404(Item, pk=pk, user=request.user)
-    if item.is_sold:
-        messages.error(request, "Desfaça a venda antes de remover um item vendido.")
-        return redirect(item)
     nome = item.name
+    vendido = item.is_sold
     item.delete()
-    messages.success(request, f"“{nome}” foi removido do inventário.")
+    if vendido:
+        messages.warning(
+            request,
+            f"“{nome}” foi removido. A venda saiu do histórico e as métricas "
+            "de lucro e ROI foram recalculadas.",
+        )
+    else:
+        messages.success(request, f"“{nome}” foi removido do inventário.")
     return redirect("item_list")
 
 
@@ -243,7 +301,64 @@ def sale_create(request, pk: int):
         preco = item.reference_cents or 0
         taxas = 0
 
-    contexto = {"item": item, "form": form}
+    contexto = {
+        "item": item,
+        "form": form,
+        "acao": reverse("sale_create", args=[item.pk]),
+        "titulo_modal": "Registrar venda",
+        "rotulo_botao": "Confirmar venda",
+    }
+    contexto.update(_preview_context(item, preco, taxas))
+
+    if getattr(request, "htmx", False):
+        return render(request, "inventory/partials/sale_modal.html", contexto)
+    return render(request, "inventory/sale_form.html", contexto)
+
+
+@login_required
+def sale_update(request, pk: int):
+    sale = get_object_or_404(
+        Sale.objects.select_related("item", "item__category"),
+        pk=pk,
+        item__user=request.user,
+    )
+    item = sale.item
+
+    if request.method == "POST":
+        form = SaleForm(request.POST, item=item, instance=sale)
+        preco = parse_brl_to_cents(request.POST.get("price_cents")) or 0
+        taxas = parse_brl_to_cents(request.POST.get("fees_cents")) or 0
+
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Venda atualizada. O lucro e o ROI foram recalculados.")
+            destino = request.POST.get("next") or ""
+            if not url_has_allowed_host_and_scheme(
+                destino,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                destino = item.get_absolute_url()
+            if getattr(request, "htmx", False):
+                resposta = HttpResponse(status=200)
+                resposta["HX-Redirect"] = destino
+                return resposta
+            return redirect(destino)
+    else:
+        form = SaleForm(item=item, instance=sale)
+        preco = sale.price_cents
+        taxas = sale.fees_cents
+
+    destino = request.POST.get("next") or request.GET.get("next") or ""
+    contexto = {
+        "item": item,
+        "sale": sale,
+        "form": form,
+        "acao": reverse("sale_update", args=[sale.pk]),
+        "proximo": destino,
+        "titulo_modal": "Editar venda",
+        "rotulo_botao": "Salvar alterações",
+    }
     contexto.update(_preview_context(item, preco, taxas))
 
     if getattr(request, "htmx", False):
@@ -270,16 +385,83 @@ class SaleListView(LoginRequiredMixin, ListView):
     context_object_name = "sales"
     paginate_by = 15
 
+    def get_template_names(self):
+        if getattr(self.request, "htmx", False):
+            return ["inventory/partials/sales_panel.html"]
+        return [self.template_name]
+
     def get_queryset(self):
-        return (
+        qs = (
             Sale.objects.filter(item__user=self.request.user)
             .select_related("item", "item__category")
-            .order_by("-sold_on", "-id")
         )
+
+        self.busca = self.request.GET.get("q", "").strip()
+        self.categoria = self.request.GET.get("categoria", "")
+        self.de = self.request.GET.get("de", "").strip()
+        self.ate = self.request.GET.get("ate", "").strip()
+
+        self.preferencia = UserPreference.for_user(self.request.user)
+        visao = self.request.GET.get("visao") or self.preferencia.sales_view
+        self.visao = visao if visao in ("lista", "grade") else "lista"
+
+        if self.busca:
+            qs = qs.filter(item__name__icontains=self.busca)
+        if self.categoria.isdigit():
+            qs = qs.filter(item__category_id=int(self.categoria))
+
+        inicio = _parse_date(self.de)
+        fim = _parse_date(self.ate)
+        if inicio:
+            qs = qs.filter(sold_on__gte=inicio)
+        if fim:
+            qs = qs.filter(sold_on__lte=fim)
+
+        self.qs_filtrado = qs
+        return qs.order_by("-sold_on", "-id")
+
+    def _base_query(self) -> str:
+        params = self.request.GET.copy()
+        params.pop("page", None)
+        return params.urlencode()
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        contexto["resumo"] = selectors.dashboard_metrics(self.request.user)
+        por_categoria = selectors.sales_by_category(self.qs_filtrado)
+        caixas = selectors.sale_price_boxes(
+            self.qs_filtrado, self.preferencia.boxplot_mode
+        )
+
+        contexto.update(
+            {
+                "resumo": selectors.sales_metrics(self.qs_filtrado),
+                "busca": self.busca,
+                "categoria_atual": self.categoria,
+                "de": self.de,
+                "ate": self.ate,
+                "visao": self.visao,
+                "categorias": Category.objects.filter(user=self.request.user),
+                "base_query": self._base_query(),
+                "tem_vendas": self.qs_filtrado.exists(),
+                "filtros_ativos": bool(
+                    self.busca or self.categoria or self.de or self.ate
+                ),
+                "boxplot_mode": self.preferencia.boxplot_mode,
+                "chart_data": {
+                    "categories": {
+                        "labels": [linha["name"] for linha in por_categoria],
+                        "revenue": [
+                            round(linha["revenue_cents"] / 100, 2)
+                            for linha in por_categoria
+                        ],
+                        "count": [linha["count"] for linha in por_categoria],
+                        "colors": [linha["color"] for linha in por_categoria],
+                    },
+                    "boxes": caixas,
+                    "animate": self.preferencia.chart_animations,
+                },
+            }
+        )
         return contexto
 
 
@@ -300,7 +482,7 @@ def sale_delete(request, pk: int):
 # ---------------------------------------------------------------------------
 @login_required
 def category_list(request):
-    form = CategoryForm(request.POST or None)
+    form = CategoryForm(request.POST or None, user=request.user)
 
     if request.method == "POST" and form.is_valid():
         categoria = form.save(commit=False)
@@ -329,7 +511,7 @@ def category_list(request):
 @login_required
 def category_update(request, pk: int):
     categoria = get_object_or_404(Category, pk=pk, user=request.user)
-    form = CategoryForm(request.POST or None, instance=categoria)
+    form = CategoryForm(request.POST or None, instance=categoria, user=request.user)
 
     if request.method == "POST" and form.is_valid():
         form.save()
@@ -344,6 +526,31 @@ def category_update(request, pk: int):
     if getattr(request, "htmx", False):
         return render(request, "inventory/partials/category_modal.html", contexto)
     return render(request, "inventory/category_form.html", contexto)
+
+
+@login_required
+@require_POST
+def category_quick_create(request):
+    """Cria uma categoria a partir do formulário de item (resposta JSON)."""
+    form = CategoryForm(request.POST, user=request.user)
+
+    if not form.is_valid():
+        erros = {
+            campo: [erro["message"] for erro in lista]
+            for campo, lista in form.errors.get_json_data().items()
+        }
+        return JsonResponse({"errors": erros}, status=400)
+
+    categoria = form.save(commit=False)
+    categoria.user = request.user
+    categoria.save()
+    return JsonResponse(
+        {
+            "id": categoria.pk,
+            "name": categoria.name,
+            "color": categoria.color,
+        }
+    )
 
 
 @login_required

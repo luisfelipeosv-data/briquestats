@@ -1,12 +1,28 @@
 <div>
   <label for="{{ field.id_for_label }}" class="label">
-    {{ field.label }}{% if field.field.required %}<span class="ml-0.5 text-rose-500">*</span>{% endif %}
+    {{ field.label }}{% if field.field.required %}<span class="ml-0.5 text-clay-500">*</span>{% endif %}
   </label>
-  {{ field }}
+
+  {% if field.field.widget.input_type == "password" %}
+    <div class="password-field relative">
+      {{ field }}
+      <button type="button"
+              data-password-toggle
+              class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-sand-500 transition hover:text-sand-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              aria-label="Mostrar senha"
+              aria-pressed="false">
+        <svg data-eye-open class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg data-eye-off class="hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.9 10.9 0 0112 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 01-3 3.8"/><path d="M6.3 7.7A17.8 17.8 0 002.5 12S6 18.5 12 18.5a10.7 10.7 0 004.2-.9"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></svg>
+      </button>
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
+
   {% if field.help_text %}
-    <p class="mt-1 text-xs text-slate-500">{{ field.help_text|safe }}</p>
+    <p class="mt-1 text-xs text-sand-600">{{ field.help_text|safe }}</p>
   {% endif %}
   {% for error in field.errors %}
-    <p class="mt-1 text-xs font-medium text-rose-600">{{ error }}</p>
+    <p class="mt-1 text-xs font-medium text-clay-600">{{ error }}</p>
   {% endfor %}
 </div>

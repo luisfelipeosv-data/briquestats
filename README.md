@@ -26,16 +26,24 @@ inclusive o que a maioria dos apps de finanças ignora: **tempo de giro** e
 
 ## Funcionalidades
 
-- **Inventário** com busca, filtros por status/categoria e ordenação
-- **Categorias personalizadas** (Eletrodomésticos, PC, Automotivo...) com cor
-- **Cadastro de item** com custo, preço de referência de mercado e data de aquisição
+- **Inventário** com busca, filtros por status/categoria e período de compra,
+  ordenação e alternância entre lista e grade
+- **Categorias personalizadas** (Eletrodomésticos, PC, Automotivo...) com cor,
+  inclusive criadas na hora pelo formulário do item
+- **Cadastro de item** com custo, preço de referência de mercado, data de aquisição e foto
 - **Registro de venda** em modal, com lucro, ROI e margem calculados **ao vivo**
-- **Desfazer venda** devolvendo o item ao estoque
+- **Vendas** com busca, filtros por categoria/período, lista ou grade, rosca por
+  categoria e boxplot de preços
+- **Preferências por conta**: tema claro/escuro, modo do boxplot, visão padrão
+  e animações dos gráficos
+- **Editar venda** recalculando lucro, ROI e margem na hora
+- **Começar do zero**: zera inventário, vendas e categorias sem apagar a conta
 - **Dashboard** com capital em estoque, lucro realizado, ROI médio, giro médio e
   gráficos de lucro por mês e ROI por categoria
 - **Multi-usuário** com isolamento total de dados
+- **Cadastro pessoal**: após a primeira conta real ser criada, o cadastro fecha sozinho
 - **Conta demo** com 15 itens e 5 vendas para explorar sem cadastrar nada
-- Responsivo, com estados de vazio, erro e carregamento
+- Responsivo, com sidebar recolhível, estados de vazio, erro e carregamento
 
 ## Stack
 
@@ -50,6 +58,27 @@ inclusive o que a maioria dos apps de finanças ignora: **tempo de giro** e
 | Testes | pytest + pytest-django |
 | Lint | ruff |
 | Deploy | Railway |
+
+---
+
+## Identidade visual
+
+A interface usa uma paleta quente de antiquário/brique, definida como tokens no
+`theme/input.css`:
+
+| Cor | Hex | Papel |
+|---|---|---|
+| Âmbar | `#CE7F20` | ação, destaque e links |
+| Creme | `#EEDFC7` | superfícies e bordas |
+| Oliva | `#607938` | lucro, sucesso e estoque |
+| Cacau | `#533416` | tinta, sidebar e títulos |
+| Terracota | `#963B22` | erro, prejuízo e ação destrutiva |
+
+Âmbar, creme, oliva e cacau são as cores-base; a terracota é uma extensão
+derivada para sinalizar perigo com contraste adequado. Títulos e números de
+destaque usam serifada do sistema, sem download de fontes. O tema escuro inverte
+os mesmos tokens e mantém a sidebar em cacau profundo, com troca animada no
+switch sol/lua das configurações.
 
 ---
 
@@ -91,37 +120,48 @@ separada. Menos superfície, mais entrega.
 
 ## Rodando localmente
 
-Requisitos: Python 3.12+ e `curl`. **Não é necessário Node.**
+Requisitos: Python 3.12+ e `make`. **Não é necessário Node.**
 
 ```bash
 git clone <url-do-repo>
 cd briquestats
 
+make setup   # cria .venv, instala dependências e aplica as migrations
+make run     # aplica migrations e sobe o servidor
+```
+
+Abra <http://localhost:8000>. Na primeira visita, crie sua conta em
+**“Cadastre-se grátis”**. A partir daí o cadastro fecha automaticamente e o app
+passa a ser pessoal; visitantes podem explorar pela conta demo.
+
+Sem `make`, use o atalho:
+
+```bash
+./run.sh
+```
+
+Ele cria o `.venv` (via `uv` ou `venv`), instala as dependências, aplica as
+migrations e sobe o servidor. O equivalente manual é:
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-
-# Tailwind standalone (uma vez)
-mkdir -p bin
-curl -sSL -o bin/tailwindcss \
-  https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64
-chmod +x bin/tailwindcss
-
-# CSS
-./bin/tailwindcss -i theme/input.css -o static/css/app.css --minify
-
 cp .env.example .env
 python manage.py migrate
-python manage.py seed_demo
 python manage.py runserver
 ```
 
-Abra <http://localhost:8000>.
+### Seus dados
 
-> O CSS compilado (`static/css/app.css`) é versionado para simplificar o deploy.
-> Ao alterar templates ou classes, rode o comando do Tailwind novamente — ou
-> `./bin/tailwindcss -i theme/input.css -o static/css/app.css --watch` enquanto
-> desenvolve.
+- O banco fica em `db.sqlite3` e as fotos em `media/`. Os dois persistem entre
+  execuções e não são versionados.
+- `make backup` copia banco e mídia para `backups/` com data e hora.
+- `make seed` cria/recria apenas a conta demo; seus dados pessoais não são tocados.
+
+> O CSS compilado (`static/css/app.css`) é versionado. Ao alterar templates ou
+> classes, rode `make tailwind` uma vez e depois `make css` — ou `make watch`
+> enquanto desenvolve.
 
 ### Conta demo
 
@@ -134,10 +174,13 @@ senha:   briquestats
 
 Para recriar os dados: `python manage.py seed_demo --reset`.
 
+> O cadastro fecha depois que a primeira conta real é criada. Para abrir outra
+> conta depois, use o admin em `/admin/` ou `python manage.py shell`.
+
 ## Testes e qualidade
 
 ```bash
-pytest          # 65 testes
+pytest          # suíte completa
 ruff check .    # lint
 python manage.py check
 ```
@@ -147,7 +190,9 @@ A suíte cobre:
 - conversão de moeda brasileira (ida e volta)
 - lucro, ROI, margem, ágio e giro — inclusive custo zero e prejuízo
 - agregações do dashboard e séries de gráfico
-- fluxo de cadastro → venda → desfazer venda
+- fluxo de cadastro → venda → editar venda
+- upload de foto do item (com persistência em `media/`)
+- fechamento automático do cadastro após a primeira conta real
 - isolamento entre usuários (404 e listagem filtrada)
 - validações de formulário (taxas > venda, venda antes da compra)
 
@@ -176,6 +221,10 @@ A suíte cobre:
 > `DEBUG` precisa estar `False` **no build** para o WhiteNoise gerar o manifesto
 > dos arquivos estáticos.
 
+> **Fotos em produção:** o diretório `media/` local não é persistente na maioria
+> dos PaaS. Antes de publicar com upload de imagens, aponte `MEDIA_ROOT` para um
+> volume persistente ou use um storage S3-compatível (R2, Backblaze, S3).
+
 ## Estrutura
 
 ```
@@ -194,6 +243,8 @@ briquestats/
 ├── dashboard/              # painel e gráficos
 ├── templates/              # base, parciais HTMX, erros
 ├── static/                 # css compilado, js, vendor
+├── media/                  # fotos enviadas (não versionado)
+├── backups/                # cópias locais do banco/mídia (não versionado)
 ├── theme/input.css         # fonte do Tailwind
 └── bin/tailwindcss         # binário standalone (não versionado)
 ```

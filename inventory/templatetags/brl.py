@@ -47,5 +47,5 @@ def dias(value):
 def tone(value):
     """Classe de cor para valores monetários/percentuais."""
     if value is None or value == "":
-        return "text-slate-500"
-    return "text-emerald-600" if Decimal(str(value)) >= 0 else "text-rose-600"
+        return "text-sand-600"
+    return "text-olive-700" if Decimal(str(value)) >= 0 else "text-clay-600"
