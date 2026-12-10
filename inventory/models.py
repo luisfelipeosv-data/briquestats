@@ -12,14 +12,14 @@ class Category(models.Model):
     """Tipo de produto do usuário (Eletrodomésticos, PC, Automotivo...)."""
 
     COLOR_CHOICES = [
-        ("azul", "Azul"),
-        ("ciano", "Ciano"),
-        ("verde", "Verde"),
-        ("lima", "Lima"),
+        ("azul", "Cacau"),
+        ("ciano", "Oliva claro"),
+        ("verde", "Oliva"),
+        ("lima", "Creme"),
         ("ambar", "Âmbar"),
-        ("laranja", "Laranja"),
-        ("rosa", "Rosa"),
-        ("violeta", "Violeta"),
+        ("laranja", "Âmbar escuro"),
+        ("rosa", "Terracota"),
+        ("violeta", "Terracota escuro"),
     ]
 
     user = models.ForeignKey(
@@ -88,6 +88,9 @@ class Item(models.Model):
     status = models.CharField(
         "status", max_length=20, choices=Status.choices, default=Status.IN_STOCK
     )
+    image = models.ImageField(
+        "foto", upload_to="items/", null=True, blank=True
+    )
     notes = models.TextField("observações", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -149,7 +152,7 @@ class Item(models.Model):
 
 
 class Sale(models.Model):
-    """Venda de um item (1:1). Existe separada para permitir desfazer e manter histórico."""
+    """Venda de um item (1:1). Existe separada para permitir editar e manter histórico."""
 
     class Channel(models.TextChoices):
         OLX = "olx", "OLX"

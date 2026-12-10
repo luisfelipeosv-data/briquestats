@@ -1,0 +1,50 @@
+{% load brl %}
+<div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-view="grade">
+  {% for sale in sales %}
+    <article class="card card-interactive group flex flex-col overflow-hidden">
+      <div class="relative aspect-[16/9] overflow-hidden bg-sand-100">
+        {% if sale.item.image %}
+          <img src="{{ sale.item.image.url }}" alt=""
+               class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">
+        {% else %}
+          <div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-sand-100 via-sand-50 to-brand-50">
+            <span class="font-serif text-4xl font-semibold text-sand-500">{{ sale.item.name|first|upper }}</span>
+          </div>
+        {% endif %}
+        <span class="absolute left-3 top-3 chip bg-white/90 text-sand-800 ring-1 ring-sand-200 shadow-sm backdrop-blur">
+          {{ sale.sold_on|date:"d/m/Y" }}
+        </span>
+        <span class="absolute right-3 top-3 chip bg-sand-900/80 text-white shadow-sm backdrop-blur">
+          {{ sale.get_channel_display }}
+        </span>
+      </div>
+
+      <div class="flex flex-1 flex-col p-4">
+        <a href="{% url 'item_detail' sale.item.pk %}" class="truncate font-medium text-sand-900 group-hover:text-brand-700">
+          {{ sale.item.name }}
+        </a>
+        <p class="mt-0.5 text-xs text-sand-600">{{ sale.item.category.name|default:"Sem categoria" }}</p>
+
+        <div class="mt-auto grid grid-cols-3 gap-2 pt-4">
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-sand-600">Venda</p>
+            <p class="text-sm font-semibold tabular-nums text-sand-900">{{ sale.price_cents|brl }}</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-sand-600">Lucro</p>
+            <p class="text-sm font-semibold tabular-nums {{ sale.profit_cents|tone }}">{{ sale.profit_cents|brl }}</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-sand-600">ROI</p>
+            <p class="text-sm font-semibold tabular-nums {{ sale.roi|tone }}">{{ sale.roi|pct_signed }}</p>
+          </div>
+        </div>
+
+        <a href="{% url 'sale_update' sale.pk %}?next={{ request.get_full_path|urlencode }}"
+           hx-get="{% url 'sale_update' sale.pk %}?next={{ request.get_full_path|urlencode }}"
+           hx-target="#modal" hx-swap="innerHTML"
+           class="btn btn-secondary btn-sm mt-3 w-full">Editar venda</a>
+      </div>
+    </article>
+  {% endfor %}
+</div>

@@ -9,6 +9,10 @@ __pycache__/
 db.sqlite3
 db.sqlite3-journal
 
+# Uploads e backups locais
+media/
+backups/
+
 # Estáticos gerados
 staticfiles/*
 !staticfiles/.gitkeep

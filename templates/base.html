@@ -1,78 +1,99 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="pt-BR" class="h-full">
+<html lang="pt-BR" class="h-full" data-theme="{{ theme|default:'claro' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}BriqueStats{% endblock %}</title>
   <meta name="description" content="Controle financeiro para revendedores: inventário, lucro, ROI e giro por item.">
-  <meta name="theme-color" content="#4f46e5">
+  <meta name="theme-color" content="{% if theme == 'escuro' %}#1c1410{% else %}#533416{% endif %}">
+  <script>
+    document.documentElement.classList.add("js");
+    try {
+      if (localStorage.getItem("bs-sidebar") === "collapsed") {
+        document.documentElement.dataset.sidebar = "collapsed";
+      }
+    } catch (e) {}
+  </script>
   <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/app.js' %}" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-full bg-slate-50 font-sans text-slate-900 antialiased"
+<body class="min-h-full bg-sand-50 font-sans text-sand-900 antialiased"
       hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 
 <div class="min-h-screen lg:flex">
 
   {# ------------------------------------------------------------------ #}
-  {# Sidebar (desktop)                                                  #}
+  {# Sidebar (desktop) — cacau profundo, recolhível para trilho            #}
   {# ------------------------------------------------------------------ #}
-  <aside class="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-    <div class="flex items-center gap-2.5 px-5 py-5">
-      <img src="{% static 'img/favicon.svg' %}" alt="" class="h-9 w-9 rounded-xl">
-      <div>
-        <p class="text-sm font-semibold leading-tight tracking-tight text-slate-900">BriqueStats</p>
-        <p class="text-[11px] font-medium text-slate-400">gestão de revenda</p>
+  <aside id="app-sidebar"
+         class="app-sidebar hidden w-64 shrink-0 flex-col bg-sand-900 text-sand-200 lg:flex">
+    <div class="h-1 bg-gradient-to-r from-brand-500 via-brand-300 to-olive-500"></div>
+
+    <div class="sidebar-head flex items-center gap-2.5 px-5 py-5">
+      <img src="{% static 'img/favicon.svg' %}" alt="" class="h-9 w-9 shrink-0 rounded-xl ring-1 ring-sand-700">
+      <div class="sidebar-label min-w-0">
+        <p class="font-serif text-base font-semibold leading-tight tracking-tight text-sand-50">BriqueStats</p>
+        <p class="text-[11px] font-medium uppercase tracking-widest text-sand-400">gestão de revenda</p>
       </div>
+      <button type="button"
+              id="sidebar-toggle"
+              class="ml-auto rounded-lg p-1.5 text-sand-400 transition hover:bg-sand-800 hover:text-sand-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              aria-controls="app-sidebar"
+              aria-expanded="true"
+              title="Recolher menu">
+        <svg class="h-4 w-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        <span class="sr-only">Recolher ou expandir menu lateral</span>
+      </button>
     </div>
 
-    <div class="px-3">
-      <a href="{% url 'item_create' %}" class="btn btn-primary w-full">
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        Novo item
-      </a>
-    </div>
-
-    <nav class="mt-6 flex-1 space-y-1 px-3">
-      <a href="{% url 'dashboard' %}"
+    <p class="sidebar-label mt-2 px-5 text-[10px] font-semibold uppercase tracking-widest text-sand-500">Navegação</p>
+    <nav class="mt-2 flex-1 space-y-1 px-3" aria-label="Navegação principal">
+      <a href="{% url 'dashboard' %}" title="Dashboard"
          class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}nav-link-active{% endif %}">
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5h6v6h-6zM14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6zM14.5 14.5h6v6h-6z"/></svg>
-        Dashboard
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5h6v6h-6zM14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6zM14.5 14.5h6v6h-6z"/></svg>
+        <span class="sidebar-label">Dashboard</span>
       </a>
-      <a href="{% url 'item_list' %}"
+      <a href="{% url 'item_list' %}" title="Inventário"
          class="nav-link {% if 'item' in request.resolver_match.url_name %}nav-link-active{% endif %}">
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
-        Inventário
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
+        <span class="sidebar-label">Inventário</span>
       </a>
-      <a href="{% url 'sale_list' %}"
+      <a href="{% url 'sale_list' %}" title="Vendas"
          class="nav-link {% if 'sale' in request.resolver_match.url_name %}nav-link-active{% endif %}">
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
-        Vendas
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+        <span class="sidebar-label">Vendas</span>
       </a>
-      <a href="{% url 'category_list' %}"
+      <a href="{% url 'category_list' %}" title="Categorias"
          class="nav-link {% if 'category' in request.resolver_match.url_name %}nav-link-active{% endif %}">
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1"/></svg>
-        Categorias
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1"/></svg>
+        <span class="sidebar-label">Categorias</span>
       </a>
     </nav>
 
-    <div class="border-t border-slate-100 p-3">
-      <div class="flex items-center gap-3 rounded-xl px-2 py-2">
-        <span class="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold uppercase text-indigo-700">
+    <div class="sidebar-footer border-t border-sand-800 p-3">
+      <a href="{% url 'preferences' %}" title="Configurações"
+         class="nav-link {% if request.resolver_match.url_name == 'preferences' %}nav-link-active{% endif %}">
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 .6 1.7 1.7 0 00-.4 1.1V21a2 2 0 11-4 0v-.09A1.7 1.7 0 008.6 19.4a1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-.6-1 1.7 1.7 0 00-1.1-.4H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 8.6a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-.6 1.7 1.7 0 00.4-1.1V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.51 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.16.6.6 1.1 1.1 1.4.33.2.72.3 1.1.3H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51.3z"/></svg>
+        <span class="sidebar-label">Configurações</span>
+      </a>
+
+      <div class="sidebar-user mt-1 flex items-center gap-3 rounded-xl px-2 py-2">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-300 text-sm font-semibold uppercase text-sand-900">
           {{ user.username|first }}
         </span>
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-slate-800">{{ user.username }}</p>
-          <p class="text-[11px] text-slate-400">Conta pessoal</p>
+        <div class="sidebar-label min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-sand-50">{{ user.username }}</p>
+          <p class="text-[11px] text-sand-400">Conta pessoal</p>
         </div>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}
-          <button type="submit" class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" title="Sair">
+          <button type="submit" class="rounded-lg p-2 text-sand-400 transition hover:bg-sand-800 hover:text-sand-100" title="Sair">
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17l5-5-5-5M20 12H9M12 20H6a2 2 0 01-2-2V6a2 2 0 012-2h6"/></svg>
+            <span class="sr-only">Sair</span>
           </button>
         </form>
       </div>
@@ -84,11 +105,11 @@
   {# ------------------------------------------------------------------ #}
   <div class="flex min-h-screen flex-1 flex-col">
 
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur lg:hidden">
+    <header class="sticky top-0 z-30 border-b border-sand-200 bg-sand-50/95 backdrop-blur lg:hidden">
       <div class="flex items-center justify-between px-4 py-3">
         <a href="{% url 'dashboard' %}" class="flex items-center gap-2">
           <img src="{% static 'img/favicon.svg' %}" alt="" class="h-8 w-8 rounded-lg">
-          <span class="text-sm font-semibold tracking-tight">BriqueStats</span>
+          <span class="font-serif text-base font-semibold tracking-tight">BriqueStats</span>
         </a>
         <div class="flex items-center gap-2">
           <a href="{% url 'item_create' %}" class="btn btn-primary btn-sm">+ Item</a>
@@ -98,15 +119,16 @@
           </form>
         </div>
       </div>
-      <nav class="flex gap-1 overflow-x-auto px-2 pb-2 scrollbar-thin">
-        <a href="{% url 'dashboard' %}" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium {% if request.resolver_match.url_name == 'dashboard' %}bg-indigo-50 text-indigo-700{% else %}text-slate-500{% endif %}">Dashboard</a>
-        <a href="{% url 'item_list' %}" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium {% if 'item' in request.resolver_match.url_name %}bg-indigo-50 text-indigo-700{% else %}text-slate-500{% endif %}">Inventário</a>
-        <a href="{% url 'sale_list' %}" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium {% if 'sale' in request.resolver_match.url_name %}bg-indigo-50 text-indigo-700{% else %}text-slate-500{% endif %}">Vendas</a>
-        <a href="{% url 'category_list' %}" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium {% if 'category' in request.resolver_match.url_name %}bg-indigo-50 text-indigo-700{% else %}text-slate-500{% endif %}">Categorias</a>
+      <nav class="flex gap-1 overflow-x-auto px-2 pb-2 scrollbar-thin" aria-label="Navegação">
+        <a href="{% url 'dashboard' %}" class="nav-pill {% if request.resolver_match.url_name == 'dashboard' %}nav-pill-active{% else %}nav-pill-idle{% endif %}">Dashboard</a>
+        <a href="{% url 'item_list' %}" class="nav-pill {% if 'item' in request.resolver_match.url_name %}nav-pill-active{% else %}nav-pill-idle{% endif %}">Inventário</a>
+        <a href="{% url 'sale_list' %}" class="nav-pill {% if 'sale' in request.resolver_match.url_name %}nav-pill-active{% else %}nav-pill-idle{% endif %}">Vendas</a>
+        <a href="{% url 'category_list' %}" class="nav-pill {% if 'category' in request.resolver_match.url_name %}nav-pill-active{% else %}nav-pill-idle{% endif %}">Categorias</a>
+        <a href="{% url 'preferences' %}" class="nav-pill {% if request.resolver_match.url_name == 'preferences' %}nav-pill-active{% else %}nav-pill-idle{% endif %}">Ajustes</a>
       </nav>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+    <main id="main-content" class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       {% block content %}{% endblock %}
     </main>
   </div>
@@ -115,7 +137,7 @@
 {% include "partials/messages.html" %}
 
 <dialog id="modal"
-        class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm"></dialog>
+        class="m-auto w-full max-w-lg rounded-2xl border border-sand-200 bg-white p-0 shadow-2xl backdrop:bg-sand-900/70 backdrop:backdrop-blur-sm"></dialog>
 
 </body>
 </html>

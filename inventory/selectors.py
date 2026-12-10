@@ -7,6 +7,7 @@ entre SQLite e Postgres.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -16,6 +17,18 @@ from django.utils import timezone
 
 from .models import Category, Item, Sale
 from .services import ratio_percent
+
+CATEGORY_HEX = {
+    "azul": "#533416",
+    "ciano": "#8aa05f",
+    "verde": "#607938",
+    "lima": "#e0cba9",
+    "ambar": "#ce7f20",
+    "laranja": "#8e5412",
+    "rosa": "#963b22",
+    "violeta": "#7b2f1b",
+}
+CATEGORY_HEX_PADRAO = "#b08f63"
 
 MONTHS_PT = [
     "jan",
@@ -188,3 +201,124 @@ def recent_sales(user, limit: int = 5) -> list[Sale]:
         .select_related("item", "item__category")
         .order_by("-sold_on", "-id")[:limit]
     )
+
+
+# ---------------------------------------------------------------------------
+# Análises da página de vendas
+# ---------------------------------------------------------------------------
+def sales_metrics(queryset) -> DashboardMetrics:
+    """Métricas do conjunto de vendas já filtrado."""
+    totais = queryset.aggregate(
+        receita=Sum("price_cents"),
+        taxas=Sum("fees_cents"),
+        custo=Sum("item__cost_cents"),
+        quantidade=Count("id"),
+        ticket=Avg("price_cents"),
+    )
+
+    receita = totais["receita"] or 0
+    taxas = totais["taxas"] or 0
+    custo = totais["custo"] or 0
+    lucro = receita - taxas - custo
+
+    return DashboardMetrics(
+        realized_profit_cents=lucro,
+        revenue_cents=receita,
+        roi=ratio_percent(lucro, custo),
+        sold_count=totais["quantidade"] or 0,
+        avg_ticket_cents=int(totais["ticket"] or 0),
+    )
+
+
+def sales_by_category(queryset) -> list[dict]:
+    """Receita e volume por categoria, ordenados por receita."""
+    linhas = (
+        queryset.values(
+            "item__category__name",
+            "item__category__color",
+        )
+        .annotate(
+            receita=Sum("price_cents"),
+            quantidade=Count("id"),
+        )
+        .order_by("-receita", "item__category__name")
+    )
+
+    resultado = []
+    for linha in linhas:
+        nome = linha["item__category__name"] or "Sem categoria"
+        cor = linha["item__category__color"] or ""
+        resultado.append(
+            {
+                "name": nome,
+                "color": CATEGORY_HEX.get(cor, CATEGORY_HEX_PADRAO),
+                "revenue_cents": linha["receita"] or 0,
+                "count": linha["quantidade"] or 0,
+            }
+        )
+    return resultado
+
+
+def _percentil(valores_ordenados: list[int], fracao: float) -> float:
+    if not valores_ordenados:
+        return 0.0
+    posicao = (len(valores_ordenados) - 1) * fracao
+    inferior = math.floor(posicao)
+    superior = math.ceil(posicao)
+    if inferior == superior:
+        return float(valores_ordenados[inferior])
+    base = valores_ordenados[inferior]
+    teto = valores_ordenados[superior]
+    return base + (teto - base) * (posicao - inferior)
+
+
+def _caixa(nome: str, cor: str, valores_cents: list[int]) -> dict:
+    valores = sorted(valores_cents)
+    return {
+        "label": nome,
+        "color": cor,
+        "count": len(valores),
+        "min": round(_percentil(valores, 0) / 100, 2),
+        "q1": round(_percentil(valores, 0.25) / 100, 2),
+        "median": round(_percentil(valores, 0.5) / 100, 2),
+        "q3": round(_percentil(valores, 0.75) / 100, 2),
+        "max": round(_percentil(valores, 1) / 100, 2),
+    }
+
+
+def sale_price_boxes(queryset, mode: str = "categoria") -> list[dict]:
+    """Caixas de distribuição de preço, conforme a preferência do usuário."""
+    por_categoria: dict[int, dict] = {}
+    todos: list[int] = []
+
+    for venda in queryset.select_related("item__category"):
+        todos.append(venda.price_cents)
+        categoria = venda.item.category
+        chave = categoria.pk if categoria else 0
+        linha = por_categoria.setdefault(
+            chave,
+            {
+                "name": categoria.name if categoria else "Sem categoria",
+                "color": (
+                    CATEGORY_HEX.get(categoria.color, CATEGORY_HEX_PADRAO)
+                    if categoria
+                    else CATEGORY_HEX_PADRAO
+                ),
+                "values": [],
+            },
+        )
+        linha["values"].append(venda.price_cents)
+
+    caixas = [
+        _caixa(linha["name"], linha["color"], linha["values"])
+        for linha in por_categoria.values()
+    ]
+    caixas.sort(key=lambda caixa: caixa["label"])
+
+    if mode == "geral":
+        return [_caixa("Todas as vendas", CATEGORY_HEX["azul"], todos)]
+
+    if mode == "ambos":
+        return [_caixa("Todas as vendas", CATEGORY_HEX["azul"], todos)] + caixas
+
+    return caixas

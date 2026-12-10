@@ -13,6 +13,7 @@ urlpatterns = [
     path("itens/<int:pk>/vender/", views.sale_create, name="sale_create"),
     path("itens/<int:pk>/preview-venda/", views.sale_preview, name="sale_preview"),
     path("vendas/", views.SaleListView.as_view(), name="sale_list"),
+    path("vendas/<int:pk>/editar/", views.sale_update, name="sale_update"),
     path("vendas/<int:pk>/desfazer/", views.sale_delete, name="sale_delete"),
     path("categorias/", views.category_list, name="category_list"),
     path(
@@ -24,5 +25,10 @@ urlpatterns = [
         "categorias/<int:pk>/excluir/",
         views.category_delete,
         name="category_delete",
+    ),
+    path(
+        "categorias/criar-rapido/",
+        views.category_quick_create,
+        name="category_quick_create",
     ),
 ]

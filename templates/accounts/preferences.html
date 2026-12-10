@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Configurações · BriqueStats{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <div>
+    <p class="text-xs font-semibold uppercase tracking-widest text-brand-700">Configurações</p>
+    <h1 class="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Seu jeito de ver os números</h1>
+    <p class="mt-1 text-sm text-sand-600">Ajustes salvos na sua conta, válidos em qualquer navegador.</p>
+  </div>
+</div>
+
+<div class="mt-6 grid items-start gap-6 lg:grid-cols-3">
+  <form method="post" class="space-y-6 lg:col-span-2" data-preferences-form>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <div class="rounded-xl border border-clay-200 bg-clay-50 p-3 text-sm text-clay-600">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    <section class="card p-6">
+      <div class="flex flex-wrap items-center justify-between gap-5">
+        <div>
+          <h2 class="text-sm font-semibold text-sand-800">Tema</h2>
+          <p class="mt-1 max-w-sm text-xs leading-relaxed text-sand-600">
+            Claro para o dia a dia, escuro para sessões mais longas. A troca é
+            aplicada na hora; clique em <strong>Salvar preferências</strong>
+            para guardá-la na conta.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          {{ form.theme }}
+          <button type="button"
+                  id="theme-switch"
+                  data-theme-switch
+                  role="switch"
+                  aria-checked="{% if preferencia.theme == 'escuro' %}true{% else %}false{% endif %}"
+                  aria-label="Alternar entre tema claro e escuro"
+                  class="theme-switch">
+            <span class="theme-switch-track" aria-hidden="true">
+              <span class="theme-switch-icon theme-switch-sun">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+              </span>
+              <span class="theme-switch-icon theme-switch-moon">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
+              </span>
+              <span class="theme-switch-knob"></span>
+            </span>
+          </button>
+          <span class="w-12 text-xs font-medium text-sand-700" data-theme-label>
+            {% if preferencia.theme == 'escuro' %}Escuro{% else %}Claro{% endif %}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card p-6">
+      <h2 class="text-sm font-semibold text-sand-800">Gráficos de vendas</h2>
+      <p class="mt-1 text-xs leading-relaxed text-sand-600">
+        O boxplot mostra a distribuição dos preços de venda. “Por categoria”
+        compara os nichos; “Geral” mostra uma única caixa; “Ambos” exibe as duas
+        leituras.
+      </p>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        {% include "partials/field.html" with field=form.boxplot_mode %}
+        <div class="flex items-end pb-1">
+          <label class="flex cursor-pointer items-center gap-2.5 text-sm text-sand-700">
+            {{ form.chart_animations }}
+            <span>Animar gráficos ao abrir a aba</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="card p-6">
+      <h2 class="text-sm font-semibold text-sand-800">Visualização padrão</h2>
+      <p class="mt-1 text-xs leading-relaxed text-sand-600">
+        Você ainda pode alternar entre lista e grade a qualquer momento; esta é
+        apenas a visão inicial.
+      </p>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        {% include "partials/field.html" with field=form.stock_view %}
+        {% include "partials/field.html" with field=form.sales_view %}
+      </div>
+    </section>
+
+    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <a href="{% url 'dashboard' %}" class="btn btn-secondary">Cancelar</a>
+      <button type="submit" class="btn btn-primary">Salvar preferências</button>
+    </div>
+  </form>
+
+  <aside class="lg:sticky lg:top-6">
+    <div class="card p-5">
+      <h2 class="text-sm font-semibold text-sand-800">Sobre as preferências</h2>
+      <ul class="mt-3 space-y-3 text-xs leading-relaxed text-sand-600">
+        <li class="flex gap-2">
+          <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500"></span>
+          Ficam salvas no banco, junto da sua conta.
+        </li>
+        <li class="flex gap-2">
+          <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-olive-500"></span>
+          O botão de recolher a sidebar continua sendo uma preferência do
+          navegador.
+        </li>
+        <li class="flex gap-2">
+          <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-clay-500"></span>
+          Se você desativar as animações, os gráficos aparecem prontos.
+        </li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<section class="card mt-6 border-clay-200 p-6" id="recomecar">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="max-w-xl">
+      <h2 class="text-sm font-semibold text-clay-700">Começar do zero</h2>
+      <p class="mt-1 text-xs leading-relaxed text-sand-600">
+        Apaga <strong>todos os itens, vendas e categorias</strong> da sua conta
+        e devolve o dashboard ao estado inicial. Sua conta e suas preferências
+        continuam intactas. Essa ação não pode ser desfeita.
+      </p>
+    </div>
+  </div>
+
+  <form method="post"
+        action="{% url 'reset_data' %}"
+        class="mt-4 space-y-3"
+        onsubmit="return confirm('Apagar todos os itens, vendas e categorias? Essa ação não pode ser desfeita.')">
+    {% csrf_token %}
+    <input type="hidden" name="confirmo" value="sim">
+    <label class="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-sand-700">
+      <input type="checkbox" required
+             class="mt-0.5 h-4 w-4 rounded border-clay-300 text-clay-600 focus:ring-2 focus:ring-clay-200">
+      <span>Entendo que todos os meus dados de inventário e vendas serão apagados permanentemente.</span>
+    </label>
+    <button type="submit" class="btn btn-danger">Apagar tudo e começar do zero</button>
+  </form>
+</section>
+{% endblock %}
